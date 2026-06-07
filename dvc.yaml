@@ -1,0 +1,77 @@
+stages:
+  data_ingestion:
+    cmd: python -m src.data_ingestion
+    deps:
+      - Dataset/olist_order_items_dataset.csv
+      - Dataset/olist_orders_dataset.csv
+      - Dataset/olist_products_dataset.csv
+      - src/data_ingestion.py
+    params:
+      - data_ingestion.valid_statuses
+    outs: 
+      - artifacts/data_ingestion/cleaned_data.csv
+  
+  feature_engineering:
+    cmd: python -m src.feature_engineering 
+    deps:
+      - artifacts/data_ingestion/cleaned_data.csv
+      - src/feature_engineering.py
+    params:
+      - feature_engineering.iqr_multiplier
+      - feature_engineering.elasticity_clip
+      - feature_engineering.min_price_change_pct
+      - feature_engineering.rolling_windows
+    outs:
+      - artifacts/feature_engineering/engineered_features.csv
+      - artifacts/feature_engineering/historical_elasticity.csv
+  
+  demand_forecasting:
+    cmd: python -m src.demand_predicition
+    deps:
+      - artifacts/feature_engineering/engineered_features.csv
+      - src/demand_predicition.py
+    
+    outs: 
+      - artifacts/prophet_forecasting/engineered_features_with_prophet.csv
+      - artifacts/prophet_forecasting/prophet_forecasts.csv
+  
+  model_training:
+    cmd: python -m src.model_training
+    deps:
+      - artifacts/prophet_forecasting/engineered_features_with_prophet.csv
+      - src/model_training.py
+    params:
+      - model_training.test_size
+      - model_training.n_iter
+      - model_training.cv_folds
+      - model_training.random_state
+    outs:
+      - artifacts/model_training/xgb_model.joblib
+      - artifacts/model_training/lgbm_model.joblib
+      - artifacts/model_training/training_meta.json
+
+  evaluation:
+    cmd: python -m src.evaluation
+    deps:
+      - artifacts/prophet_forecasting/engineered_features_with_prophet.csv
+      - artifacts/model_training/xgb_model.joblib
+      - artifacts/model_training/lgbm_model.joblib
+      - artifacts/model_training/training_meta.json
+      - src/evaluation.py
+    outs:
+      - artifacts/evaluation/evaluation_report.json
+      - artifacts/evaluation/predictions.csv
+
+  price_optimization:
+    cmd: python -m src.price_optimizer
+    deps:
+      - artifacts/feature_engineering/engineered_features.csv
+      - artifacts/feature_engineering/historical_elasticity.csv
+      - src/price_optimizer.py
+    params:
+      - price_optimizer.price_range_observed
+      - price_optimizer.price_range_imputed
+      - price_optimizer.n_steps
+    outs:
+      - artifacts/price_optimization/price_recommendations.csv
+

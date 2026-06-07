@@ -72,7 +72,7 @@ class ProphetForecasting:
         horizon = forecast.tail(self.forecast_horizon)
 
         return {
-            "prophet_forecast_demands": max(0.0, float(horizon['yhat'].mean())),
+            "prophet_forecast_demand": max(0.0, float(horizon['yhat'].mean())),
             "prophet_trend": float(
                 (horizon["trend"].iloc[-1] - horizon['trend'].iloc[0])
                 / max(1, self.forecast_horizon)

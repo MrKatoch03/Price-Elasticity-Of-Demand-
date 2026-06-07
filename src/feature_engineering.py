@@ -28,11 +28,17 @@ class FeatureEngineering:
         artifacts_dir: Path = ARTIFACTS_DIR,
         iqr_multiplier: float = 3.0,
         min_category_size: int = 20,
+        elasticity_clip: float = 10.0,
+        min_price_change_pct: float = 1e-6,
+        rolling_windows: list[int] | None = None,
     ):
         self.input_path = Path(input_path)
         self.artifacts_dir = Path(artifacts_dir)
         self.iqr_multiplier = iqr_multiplier
         self.min_category_size = min_category_size
+        self.elasticity_clip = elasticity_clip
+        self.min_price_change_pct = min_price_change_pct
+        self.rolling_windows = rolling_windows or [7, 30]
 
     # ------------------------------------------------------------------
     # Load
@@ -104,19 +110,17 @@ class FeatureEngineering:
         df["order_purchase_timestamp"] = pd.to_datetime(df["order_purchase_timestamp"])
         df = df.sort_values("order_purchase_timestamp")
 
-        df["rolling_demand_7d"]  = 0
-        df["rolling_demand_30d"] = 0
+        for w in self.rolling_windows:
+            df[f"rolling_demand_{w}d"] = 0
 
-        for product_id, group in df.groupby("product_id"):
+        for _, group in df.groupby("product_id"):
             original_idx = group.index
             group = group.set_index("order_purchase_timestamp").sort_index()
-
             daily_qty = group["order_item_id"].resample("D").count()
-            rolling_7  = daily_qty.rolling(7,  min_periods=1).sum().reindex(group.index, method="ffill").fillna(0)
-            rolling_30 = daily_qty.rolling(30, min_periods=1).sum().reindex(group.index, method="ffill").fillna(0)
 
-            df.loc[original_idx, "rolling_demand_7d"]  = rolling_7.values
-            df.loc[original_idx, "rolling_demand_30d"] = rolling_30.values
+            for w in self.rolling_windows:
+                rolling = daily_qty.rolling(w, min_periods=1).sum().reindex(group.index, method="ffill").fillna(0)
+                df.loc[original_idx, f"rolling_demand_{w}d"] = rolling.values
 
         logger.info("Rolling demand added.")
         return df
@@ -141,9 +145,12 @@ class FeatureEngineering:
         monthly["quantity_pct_change"] = monthly.groupby("product_id")["quantity"].pct_change()
 
         monthly["elasticity_target"] = np.where(
-            monthly["price_pct_change"].abs() < 1e-6,
+            monthly["price_pct_change"].abs() < self.min_price_change_pct,
             np.nan,
             monthly["quantity_pct_change"] / monthly["price_pct_change"],
+        )
+        monthly["elasticity_target"] = monthly["elasticity_target"].clip(
+            -self.elasticity_clip, self.elasticity_clip
         )
 
         df = df.merge(
@@ -244,7 +251,16 @@ class FeatureEngineering:
 
 
 if __name__ == "__main__":
-    fe = FeatureEngineering()
+    import yaml
+    with open(PROJECT_ROOT / "params.yaml") as f:
+        params = yaml.safe_load(f)
+    p = params["feature_engineering"]
+    fe = FeatureEngineering(
+        iqr_multiplier=p["iqr_multiplier"],
+        elasticity_clip=p["elasticity_clip"],
+        min_price_change_pct=p["min_price_change_pct"],
+        rolling_windows=p["rolling_windows"],
+    )
     df, elasticity_df = fe.run()
     print(df.head())
     print(elasticity_df.head())

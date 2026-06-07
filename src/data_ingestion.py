@@ -45,8 +45,9 @@ logger.info(f"Dataset directory: {DATASET_DIR}")
 
 
 class DataIngestion:
-    def __init__(self, dataset_dir: str | Path = DATASET_DIR):
+    def __init__(self, dataset_dir: str | Path = DATASET_DIR, valid_statuses: list | None = None):
         self.dataset_dir = Path(dataset_dir)
+        self.valid_statuses = valid_statuses or VALID_ORDER_STATUSES
 
     def _load_csvs(self):
         order_items = pd.read_csv(
@@ -76,7 +77,7 @@ class DataIngestion:
         df = df.drop(columns=existing_cols)
 
         df = df.dropna(subset=["product_category_name"])
-        df = df[df["order_status"].isin(VALID_ORDER_STATUSES)]
+        df = df[df["order_status"].isin(self.valid_statuses)]
         df = df.reset_index(drop=True)
 
         logger.info("Cleaned dataset shape: %s", df.shape)
@@ -98,6 +99,9 @@ class DataIngestion:
 
 
 if __name__ == "__main__":
-    ingestion = DataIngestion()
+    import yaml
+    with open(PROJECT_ROOT / "params.yaml") as f:
+        params = yaml.safe_load(f)
+    ingestion = DataIngestion(valid_statuses=params["data_ingestion"]["valid_statuses"])
     df = ingestion.run()
     print(df.head())
