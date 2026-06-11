@@ -8,10 +8,14 @@ import pandas as pd
 from lightgbm import LGBMRegressor
 from sklearn.model_selection import RandomizedSearchCV, TimeSeriesSplit
 from xgboost import XGBRegressor
-
+import mlflow
+import mlflow.sklearn
 from utils.logger import get_logger
 
 logger = get_logger(__name__)
+
+MLFLOW_TRACKING_URI = os.getenv("MLFLOW_TRACKING_URI", "http://localhost:5000")
+MLFLOW_EXPERIMENT   = "price-elasticity-demand"
 
 
 def _get_project_root() -> Path:
@@ -125,7 +129,7 @@ class ModelTraining:
         search.fit(X_train, y_train)
         logger.info("Best XGB params: %s", search.best_params_)
         logger.info("Best XGB CV RMSE: %.4f", -search.best_score_)
-        return search.best_estimator_, search.best_params_
+        return search.best_estimator_, search.best_params_, float(-search.best_score_)
     
     def _tune_lgbm(self, X_train: pd.DataFrame, y_train:pd.Series) -> tuple:
         cv = TimeSeriesSplit(n_splits = self.cv_splits)
@@ -142,10 +146,10 @@ class ModelTraining:
         search.fit(X_train, y_train)
         logger.info("Best LGBM params: %s", search.best_params_)
         logger.info("Best LGBM CV RMSE: %.4f", -search.best_score_)
-        return search.best_estimator_, search.best_params_
+        return search.best_estimator_, search.best_params_, float(-search.best_score_)
     
     def _save(
-            self, 
+            self,
             xgb_model: XGBRegressor,
             lgbm_model: LGBMRegressor,
             xgb_params: dict,
@@ -154,6 +158,7 @@ class ModelTraining:
             split_date: str,
             train_rows: int,
             test_rows: int,
+            run_id: str = "",
     ) -> None:
         self.artifacts_dir.mkdir(parents=True, exist_ok=True)
 
@@ -167,12 +172,16 @@ class ModelTraining:
             "split_date": split_date,
             "train_rows": train_rows,
             "test_rows": test_rows,
+            "mlflow_run_id": run_id,
         }
         with open(self.artifacts_dir / "training_meta.json", "w") as f:
             json.dump(meta, f, indent=4)
         logger.info("Saved models and metadata to %s", self.artifacts_dir)
 
     def run(self) -> dict:
+        mlflow.set_tracking_uri(MLFLOW_TRACKING_URI)
+        mlflow.set_experiment(MLFLOW_EXPERIMENT)
+
         df = self._load()
         df, feature_cols = self._prepare_features(df)
         train, test, split_date = self._time_split(df)
@@ -180,20 +189,43 @@ class ModelTraining:
         X_train, y_train = train[feature_cols], train[TARGET_COL]
         X_test,  y_test  = test[feature_cols],  test[TARGET_COL]
 
-        logger.info("Tuning XGBoost (n_iter=%d, cv=%d)...", self.n_iter, self.cv_splits)
-        xgb_model, xgb_params = self._tune_xgb(X_train, y_train)
+        with mlflow.start_run() as active_run:
+            mlflow.log_params({
+                "test_frac":    self.test_frac,
+                "n_iter":       self.n_iter,
+                "cv_splits":    self.cv_splits,
+                "random_state": self.random_state,
+                "n_features":   len(feature_cols),
+                "train_rows":   len(train),
+                "test_rows":    len(test),
+                "split_date":   split_date,
+            })
 
-        logger.info("Tuning LightGBM (n_iter=%d, cv=%d)...", self.n_iter, self.cv_splits)
-        lgbm_model, lgbm_params = self._tune_lgbm(X_train, y_train)
+            logger.info("Tuning XGBoost (n_iter=%d, cv=%d)...", self.n_iter, self.cv_splits)
+            xgb_model, xgb_params, xgb_cv_rmse = self._tune_xgb(X_train, y_train)
+            mlflow.log_params({f"xgb_{k}": v for k, v in xgb_params.items()})
+            mlflow.log_metric("xgb_cv_rmse", xgb_cv_rmse)
+            mlflow.sklearn.log_model(xgb_model, artifact_path="xgb_model",
+                                     registered_model_name="PriceElasticityXGB")
 
-        self._save(xgb_model, lgbm_model, xgb_params, lgbm_params,
-                   feature_cols, split_date, len(train), len(test))
+            logger.info("Tuning LightGBM (n_iter=%d, cv=%d)...", self.n_iter, self.cv_splits)
+            lgbm_model, lgbm_params, lgbm_cv_rmse = self._tune_lgbm(X_train, y_train)
+            mlflow.log_params({f"lgbm_{k}": v for k, v in lgbm_params.items()})
+            mlflow.log_metric("lgbm_cv_rmse", lgbm_cv_rmse)
+            mlflow.sklearn.log_model(lgbm_model, artifact_path="lgbm_model",
+                                     registered_model_name="PriceElasticityLGBM")
+
+            run_id = active_run.info.run_id
+            self._save(xgb_model, lgbm_model, xgb_params, lgbm_params,
+                       feature_cols, split_date, len(train), len(test), run_id)
+            logger.info("MLflow run_id: %s", run_id)
 
         return {
             "xgb": xgb_model, "xgb_params": xgb_params,
             "lgbm": lgbm_model, "lgbm_params": lgbm_params,
             "feature_cols": feature_cols,
             "X_test": X_test, "y_test": y_test,
+            "mlflow_run_id": run_id,
         }
 
 
