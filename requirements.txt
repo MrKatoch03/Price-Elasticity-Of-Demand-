@@ -10,3 +10,5 @@ uvicorn
 joblib
 feature-engine
 plotly
+dvc[s3]
+mlflow

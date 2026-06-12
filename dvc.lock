@@ -1,0 +1,171 @@
+schema: '2.0'
+stages:
+  data_ingestion:
+    cmd: python -m src.data_ingestion
+    deps:
+    - path: Dataset/olist_order_items_dataset.csv
+      hash: md5
+      md5: f4fa76976662e9cba0633f9e49ed2645
+      size: 15438671
+    - path: Dataset/olist_orders_dataset.csv
+      hash: md5
+      md5: 8bd60e55c1ca229d9f70b62f3e72f22c
+      size: 17654914
+    - path: Dataset/olist_products_dataset.csv
+      hash: md5
+      md5: e935401104a3669223b83c9a01fdf5ca
+      size: 2379446
+    - path: src/data_ingestion.py
+      hash: md5
+      md5: 074998f8e5d7d37f7b9f16f266940779
+      size: 3500
+    params:
+      params.yaml:
+        data_ingestion.valid_statuses:
+        - delivered
+        - shipped
+        - invoiced
+    outs:
+    - path: artifacts/data_ingestion/cleaned_data.csv
+      hash: md5
+      md5: 25f1643e07940b16acde1670fa4ee198
+      size: 20542843
+  feature_engineering:
+    cmd: python -m src.feature_engineering
+    deps:
+    - path: artifacts/data_ingestion/cleaned_data.csv
+      hash: md5
+      md5: 25f1643e07940b16acde1670fa4ee198
+      size: 20542843
+    - path: src/feature_engineering.py
+      hash: md5
+      md5: 3d395fe4333c19244c8140bdd92e5d6d
+      size: 10487
+    params:
+      params.yaml:
+        feature_engineering.elasticity_clip: 10.0
+        feature_engineering.iqr_multiplier: 3.0
+        feature_engineering.min_price_change_pct: 0.0001
+        feature_engineering.rolling_windows:
+        - 7
+        - 30
+    outs:
+    - path: artifacts/feature_engineering/engineered_features.csv
+      hash: md5
+      md5: b3969fd4b652329ee2e0af57a4f51090
+      size: 26337922
+    - path: artifacts/feature_engineering/historical_elasticity.csv
+      hash: md5
+      md5: ec17efb04d2b30a613c6507565bc7068
+      size: 1669326
+  demand_forecasting:
+    cmd: python -m src.demand_predicition
+    deps:
+    - path: artifacts/feature_engineering/engineered_features.csv
+      hash: md5
+      md5: b3969fd4b652329ee2e0af57a4f51090
+      size: 26337922
+    - path: src/demand_predicition.py
+      hash: md5
+      md5: f0ae2015208265ccb8a3e2a58c4389be
+      size: 7321
+    outs:
+    - path: artifacts/prophet_forecasting/engineered_features_with_prophet.csv
+      hash: md5
+      md5: b59d0bfbe23270f68463cf1c0d047743
+      size: 31158570
+    - path: artifacts/prophet_forecasting/prophet_forecasts.csv
+      hash: md5
+      md5: 3251769cfd9d6ccdd67af352afefd70e
+      size: 2469580
+  model_training:
+    cmd: python -m src.model_training
+    deps:
+    - path: artifacts/prophet_forecasting/engineered_features_with_prophet.csv
+      hash: md5
+      md5: b59d0bfbe23270f68463cf1c0d047743
+      size: 31158570
+    - path: src/model_training.py
+      hash: md5
+      md5: 3c50138ae038f5973035dbcf0d1ca500
+      size: 7488
+    params:
+      params.yaml:
+        model_training.cv_folds: 3
+        model_training.n_iter: 20
+        model_training.random_state: 42
+        model_training.test_size: 0.2
+    outs:
+    - path: artifacts/model_training/lgbm_model.joblib
+      hash: md5
+      md5: e0f6c1b0b5c7ddb3c629655c6cca051a
+      size: 742139
+    - path: artifacts/model_training/training_meta.json
+      hash: md5
+      md5: f504ad06ddf8402129d90c7f608cc716
+      size: 857
+    - path: artifacts/model_training/xgb_model.joblib
+      hash: md5
+      md5: 78a7c3252900998e92f71cf094663143
+      size: 813476
+  evaluation:
+    cmd: python -m src.evaluation
+    deps:
+    - path: artifacts/model_training/lgbm_model.joblib
+      hash: md5
+      md5: e0f6c1b0b5c7ddb3c629655c6cca051a
+      size: 742139
+    - path: artifacts/model_training/training_meta.json
+      hash: md5
+      md5: f504ad06ddf8402129d90c7f608cc716
+      size: 857
+    - path: artifacts/model_training/xgb_model.joblib
+      hash: md5
+      md5: 78a7c3252900998e92f71cf094663143
+      size: 813476
+    - path: artifacts/prophet_forecasting/engineered_features_with_prophet.csv
+      hash: md5
+      md5: b59d0bfbe23270f68463cf1c0d047743
+      size: 31158570
+    - path: src/evaluation.py
+      hash: md5
+      md5: 1c126930ade9c205315d5cc34d1f27db
+      size: 6492
+    outs:
+    - path: artifacts/evaluation/evaluation_report.json
+      hash: md5
+      md5: ecc196ed35f2c3f4d0de698a8c022d7b
+      size: 817
+    - path: artifacts/evaluation/predictions.csv
+      hash: md5
+      md5: a1842bae1471526ecb08e16a22a80727
+      size: 665414
+  price_optimization:
+    cmd: python -m src.price_optimizer
+    deps:
+    - path: artifacts/feature_engineering/engineered_features.csv
+      hash: md5
+      md5: b3969fd4b652329ee2e0af57a4f51090
+      size: 26337922
+    - path: artifacts/feature_engineering/historical_elasticity.csv
+      hash: md5
+      md5: ec17efb04d2b30a613c6507565bc7068
+      size: 1669326
+    - path: src/price_optimizer.py
+      hash: md5
+      md5: 8192124cb4827ec26f37de829388c3c5
+      size: 6137
+    params:
+      params.yaml:
+        price_optimizer.n_steps: 61
+        price_optimizer.price_range_imputed:
+        - 0.85
+        - 1.15
+        price_optimizer.price_range_observed:
+        - 0.7
+        - 1.3
+    outs:
+    - path: artifacts/price_optimization/price_recommendations.csv
+      hash: md5
+      md5: 27c3fc93ab52b1b9f6edea853b85cc8d
+      size: 3513756
