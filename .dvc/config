@@ -1,4 +1,7 @@
 [core]
-    remote = localremote
+    remote = s3remote
 ['remote "localremote"']
     url = C:\dvc-storage
+['remote "s3remote"']
+    url = s3://price-elasticity-dvc-311508/dvc-storage
+    region = ap-south-1
