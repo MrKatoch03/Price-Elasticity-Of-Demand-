@@ -1,0 +1,10 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: price-elasticity-config
+  namespace: price-elasticity
+
+data:
+  ARTIFACTS_S3_BUCKET: "price-elasticity-dvc-311508"
+  ARTIFACTS_S3_PREFIX: "artifacts"
+  ARTIFACTS_ROOT: "/tmp/artifacts"

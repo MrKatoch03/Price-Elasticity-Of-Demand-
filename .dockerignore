@@ -1,0 +1,44 @@
+# Training data — not needed in the image
+Dataset/
+
+# Model artifacts — fetched from S3 at runtime, not baked in
+artifacts/
+
+# MLflow local tracking
+mlartifacts/
+mlflow.db
+
+# DVC pipeline and cache (training-time only)
+.dvc/
+dvc.lock
+dvc.yaml
+params.yaml
+
+# Local vector DB
+ruvector.db
+
+# Notebooks
+notebook/
+
+# Python cache
+__pycache__/
+*.pyc
+*.pyo
+.pytest_cache/
+
+# Local env
+.env
+*.env
+venv/
+.venv/
+
+# Logs (generated at runtime)
+logs/
+
+# Git
+.git/
+.gitignore
+
+# Docs and scratch files
+docs/
+README.md

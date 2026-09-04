@@ -1,0 +1,18 @@
+{
+    "Version": "2012-10-17",
+    "Statement": [
+        {
+            "Effect": "Allow",
+            "Principal": {
+                "Federated":"arn:aws:iam::311508033564:oidc-provider/oidc.eks.us-east-1.amazonaws.com/id/C9EAC952DD8E6002A72E2EE8BB04104C"
+            },
+            "Action": "sts:AssumeRoleWithWebIdentity",
+            "Condition": {
+                "StringEquals": {
+                    "oidc.eks.us-east-1.amazonaws.com/id/C9EAC952DD8E6002A72E2EE8BB04104C:sub": "system:serviceaccount:price-elasticity:price-elasticity-sa",
+                    "oidc.eks.us-east-1.amazonaws.com/id/C9EAC952DD8E6002A72E2EE8BB04104C:aud": "sts.amazonaws.com"
+                }
+            }
+        }
+    ]
+}

@@ -1,0 +1,44 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: price-elasticity-api
+  namespace: price-elasticity
+
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: price-elasticity-api
+  template:
+    metadata:
+      labels:
+        app: price-elasticity-api
+    spec:
+      serviceAccountName: price-elasticity-sa
+      containers:
+        - name: api
+          image: 311508033564.dkr.ecr.us-east-1.amazonaws.com/price-elasticity-api:v1.0.0
+          ports:
+            - containerPort: 6000
+          envFrom:
+            - configMapRef:
+                name: price-elasticity-config
+          resources:
+            requests:
+              cpu: "500m"
+              memory: "1Gi"
+            limits:
+              cpu: "1000m"
+              memory: "2Gi"
+          readinessProbe:
+            httpGet:
+              path: /health
+              port: 6000
+            initialDelaySeconds: 60
+            periodSeconds: 10
+          livenessProbe:
+            httpGet:
+              path: /health
+              port: 6000
+            initialDelaySeconds: 90
+            periodSeconds: 20

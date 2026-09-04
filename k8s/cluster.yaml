@@ -1,0 +1,25 @@
+apiVersion: eksctl.io/v1alpha5
+kind: ClusterConfig
+
+metadata:
+  name: price-elasticity-of-demand
+  region: us-east-1
+  version: "1.34"
+
+addons:
+  - name: vpc-cni
+    resolveConflicts: overwrite
+
+  - name: kube-proxy
+    resolveConflicts: overwrite
+
+  - name: coredns
+    resolveConflicts: overwrite
+
+managedNodeGroups:
+  - name: ng-1
+    instanceType: t3.large
+    desiredCapacity: 2
+    minSize: 1
+    maxSize: 4
+    amiFamily: AmazonLinux2023
